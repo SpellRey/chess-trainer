@@ -1413,7 +1413,7 @@ $('#dload').addEventListener('click', () => {
 
 /* ---------- Синхронізація між пристроями ---------- */
 const SKEY = 'ct.sync.v1';
-const DEFAULT_API = ''; // адреса сервера на Render
+const DEFAULT_API = 'https://chess-trainer-api-fh3a.onrender.com'; // адреса сервера на Render
 const SY = { url: DEFAULT_API, token: '', user: '', version: 0, dirty: false, last: null };
 try { Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { /* ignore */ }
 if (!SY.url) SY.url = DEFAULT_API;

@@ -1,5 +1,5 @@
 /* Офлайн-кеш: спершу віддаємо з кешу, паралельно оновлюємо. Змінюй VERSION після оновлення файлів. */
-const VERSION = 'ct-v7';
+const VERSION = 'ct-v8';
 const FILES = ['./', './index.html', './app.js', './engine.js', './pieces.js', './repertoire.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './engine/stockfish-19-lite-single.js', './engine/stockfish-19-lite-single.wasm'];
 
 self.addEventListener('install', e => {
