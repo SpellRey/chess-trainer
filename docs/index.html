@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Дебютний тренажер</title>
+<meta name="claude:search" content="Тренажер шахового дебютного репертуару, схожий на Anki для шахів, з аналізом власних партій. Користувач грає ходи своїх ліній на дошці, програма відповідає за суперника, повертає помилкові лінії частіше; завантажені PGN-партії показуються як дебютне дерево з результатами та слабкими місцями, є рушій Stockfish. Темний інтерфейс, коричнева дошка як на Lichess.">
+<meta name="theme-color" content="#161512">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: зосереджений спортивний інструмент, як аналізна дошка вночі.
+   IDEA: дебютна картотека шахіста — дошка плюс стос карток-ліній.
+   PICTURE: сама дошка, великою, з першого екрана.
+   COLOUR and TYPE: тепла темна основа, коричнева дошка Lichess, зелений «правильно», червоний «помилка»; Rubik.
+   LAYOUT: дошка ліворуч, панель праворуч; на телефоні дошка зверху, навігація знизу. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f1ec,#161512);--panel:light-dark(#fff,#262421);--panel2:light-dark(#ebe7df,#302e2b);
+--ink:light-dark(#1d1b18,#e8e5df);--mute:light-dark(#6b665e,#a29d93);--line:light-dark(#dcd6cb,#3b3834);
+--ok:light-dark(#3d8a24,#7cb342);--okbg:light-dark(#e3f1d9,#2b3a20);--bad:light-dark(#c63a2f,#e5584d);--badbg:light-dark(#f8dedb,#3f2421);
+--warn:light-dark(#9a6a00,#e0b040);--warnbg:light-dark(#f6ecd2,#3a3220);
+--lt:#f0d9b5;--dk:#b58863}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:500}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.ghost{background:none}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=text],input[type=search],textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:16px}
+textarea{min-height:90px;resize:vertical}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:16px;padding:12px max(3vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;white-space:nowrap}
+.brand svg{width:30px;height:30px;flex:none}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;color:var(--mute);text-decoration:none;font-weight:500}
+.nav a svg{width:20px;height:20px}
+.nav a[aria-current=page]{color:var(--ink);background:var(--panel2)}
+@media(max-width:760px){
+  .top{justify-content:center;padding:10px 16px}
+  .nav{position:fixed;inset:auto 0 0 0;z-index:20;margin:0;justify-content:space-around;background:var(--panel);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px;flex:1;justify-content:center}
+  body{padding-bottom:76px}
+}
+</style>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><defs><clipPath id="brc"><rect width="32" height="32" rx="8"/></clipPath></defs><g clip-path="url(#brc)"><rect width="32" height="32" fill="#b58863"/><rect width="16" height="16" fill="#f0d9b5"/><rect x="16" y="16" width="16" height="16" fill="#f0d9b5"/></g><g fill="#1d1b18" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"><circle cx="16" cy="10.5" r="3.6"/><path d="M12.5 15h7l-1.2 2.2c1.5 2 2.7 4.5 3.2 7.3H10.5c.5-2.8 1.7-5.3 3.2-7.3z"/><rect x="9" y="24.5" width="14" height="3" rx="1"/></g></svg>
+    Дебютний тренажер
+  </div>
+  <nav class="nav" aria-label="Розділи">
+    <a href="#train" data-v="train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l14 8-14 8z"/></svg>Тренування</a>
+    <a href="#rep" data-v="rep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Репертуар</a>
+    <a href="#games" data-v="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Партії</a>
+    <a href="#an" data-v="an"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Аналіз</a>
+    <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Статистика</a>
+  </nav>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:clamp(14px,2.5vw,32px) max(3vw,12px)}
+.split{display:grid;grid-template-columns:minmax(0,min(600px,calc(100vh - 150px))) minmax(300px,1fr);gap:clamp(16px,2.5vw,32px);align-items:start}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.bwrap{width:100%;min-width:260px;margin:0 auto}
+@media(max-width:860px){.bwrap{max-width:600px}}
+.board{position:relative;width:100%;aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:6px;overflow:hidden;container-type:inline-size;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 10px 30px -12px rgb(0 0 0/.5)}
+.sq{position:relative;background:var(--lt)}
+.sq.d{background:var(--dk)}
+.sq.last::after,.sq.sel::after,.sq.hint::after,.sq.badf::after,.sq.goodf::after,.sq.chk::after{content:"";position:absolute;inset:0}
+.sq.last::after{background:rgb(155 199 0/.42)}
+.sq.sel::after{background:rgb(20 85 30/.5)}
+.sq.hint::after{background:rgb(40 120 220/.45)}
+.sq.chk::after{background:radial-gradient(circle,rgb(255 0 0/.85) 0,rgb(230 0 0/.5) 35%,transparent 70%)}
+.sq.badf::after{background:rgb(220 40 30/.6);animation:fade .9s forwards}
+.sq.goodf::after{background:rgb(90 170 40/.55);animation:fade .9s forwards}
+@keyframes fade{to{opacity:0}}
+.sq .dot{position:absolute;inset:36%;border-radius:50%;background:rgb(20 85 30/.45);pointer-events:none}
+.sq .ring{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 .9cqw rgb(20 85 30/.5);pointer-events:none}
+.coord{position:absolute;font-size:2.1cqw;font-weight:700;line-height:1;pointer-events:none}
+.coord.f{right:.5cqw;bottom:.4cqw}.coord.r{left:.5cqw;top:.5cqw}
+.sq .coord{color:var(--dk)}.sq.d .coord{color:var(--lt)}
+.pc{position:absolute;inset:0;pointer-events:none;filter:drop-shadow(0 1px 1px rgb(0 0 0/.25))}
+.pc svg,.dragpc svg{display:block;width:100%;height:100%}
+.pc.lift{opacity:.3}
+.dragpc{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-50%) scale(1.12);filter:drop-shadow(0 6px 8px rgb(0 0 0/.35))}
+.arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+<main>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2vw,22px);display:grid;gap:16px}
+.lname{font-size:clamp(20px,2.4vw,26px);font-weight:700}
+.lgroup{font-size:14px;color:var(--mute)}
+.msg{border-radius:10px;padding:12px 14px;background:var(--panel2);font-weight:500;min-height:48px;display:flex;align-items:center;gap:10px}
+.msg.ok{background:var(--okbg);color:var(--ok)}.msg.bad{background:var(--badbg);color:var(--bad)}.msg.warn{background:var(--warnbg);color:var(--warn)}
+.moves{display:flex;flex-wrap:wrap;gap:2px 4px;font-size:15px;min-height:28px}
+.moves .n{color:var(--mute);margin-left:4px}
+.moves .m{padding:1px 5px;border-radius:5px}
+.moves .m.cur{background:var(--panel2);font-weight:700}
+.moves .m.err{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.prog{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.result{display:grid;gap:12px;padding:16px;border-radius:12px;border:2px solid var(--ok)}
+.result.bad{border-color:var(--bad)}
+.result h3{font-size:20px}
+.empty{display:grid;gap:12px;justify-items:start}
+.kbd{font-size:13px;color:var(--mute)}
+.note{white-space:pre-wrap;font-size:15px;padding:10px 12px;border-radius:10px;background:var(--panel2);border-left:3px solid var(--ok);margin-top:6px}
+@media(max-width:860px){#tmodes{order:10}.kbd{order:11}}
+</style>
+<section id="v-train" class="split" hidden>
+  <div class="bwrap"><div class="board" id="tboard"></div></div>
+  <div class="panel">
+    <div class="chips" id="tmodes" role="group" aria-label="Режим">
+      <button class="chip" data-mode="due">За графіком</button>
+      <button class="chip" data-mode="w">Усі білими</button>
+      <button class="chip" data-mode="b">Усі чорними</button>
+      <button class="chip" data-mode="weak">Слабкі місця</button>
+    </div>
+    <div id="tsession">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="small mute" id="tcount"></span><span class="small mute" id="tside"></span></div>
+      <div class="prog"><i id="tprog" style="width:0"></i></div>
+    </div>
+    <div>
+      <div class="lgroup" id="tgroup"></div>
+      <div class="lname" id="tname"></div>
+    </div>
+    <div class="msg" id="tmsg" aria-live="polite"></div>
+    <div class="moves" id="tmoves"></div>
+    <details id="tnotew" hidden><summary class="small" style="cursor:pointer">Показати нотатку до лінії</summary><div class="note" id="tnote"></div></details>
+    <div id="tres"></div>
+    <div class="row" id="tbtns">
+      <button class="btn" id="bhint">Підказка</button>
+      <button class="btn ghost" id="bshow">Показати хід</button>
+      <button class="btn ghost" id="bskip">Пропустити</button>
+    </div>
+    <div class="kbd">Хід — перетягни фігуру або натисни на неї, потім на поле. Пробіл/Enter — далі.</div>
+  </div>
+</section>
+
+<style>
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.toolbar input{flex:1 1 220px;width:auto}
+.grp{margin-bottom:26px}
+.grph{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.grph h2{font-size:22px}
+.side-tag{font-size:13px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.mbar{flex:0 0 120px;height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;align-self:center}
+.mbar i{display:block;height:100%;background:var(--ok)}
+.lines{display:grid;gap:8px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.line .t{font-weight:500}
+.line .mv{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;grid-column:1}
+.line .act{grid-row:1/3;grid-column:2;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.line .act .btn{min-height:40px;padding:0 12px;font-size:14px}
+.pill{display:inline-block;font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.pill.new{background:var(--panel2);color:var(--mute)}.pill.due{background:var(--warnbg);color:var(--warn)}.pill.learn{background:var(--panel2);color:var(--ink)}.pill.done{background:var(--okbg);color:var(--ok)}
+@media(max-width:600px){.line{grid-template-columns:minmax(0,1fr)}.line .act{grid-row:auto;grid-column:1;justify-content:flex-start}.mbar{flex-basis:80px}}
+</style>
+<section id="v-rep" hidden>
+  <div class="toolbar">
+    <div class="chips" id="rfilter" role="group" aria-label="Колір">
+      <button class="chip" data-f="all" aria-pressed="true">Усі</button>
+      <button class="chip" data-f="w">Білими</button>
+      <button class="chip" data-f="b">Чорними</button>
+    </div>
+    <input type="search" id="rsearch" placeholder="Пошук: назва або хід, напр. Nf3">
+    <a class="btn pri" href="#add" id="radd" style="display:inline-flex;align-items:center;text-decoration:none">Нова лінія</a>
+  </div>
+  <p class="small mute" style="margin:-6px 0 18px">Стартова теорія заповнена на кілька ходів углиб. Переглянь її та виправ під свої варіанти.</p>
+  <div id="rlist"></div>
+</section>
+
+<style>
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:42px;padding:0 14px;border:0;background:none;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+label.f{display:grid;gap:6px;font-size:14px;font-weight:500}
+.warnbox{font-size:14px;color:var(--warn);background:var(--warnbg);padding:10px 12px;border-radius:10px}
+</style>
+<section id="v-add" class="split" hidden>
+  <div class="bwrap"><div class="board" id="eboard"></div></div>
+  <div class="panel">
+    <h2 id="etitle" style="font-size:22px">Нова лінія</h2>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Мій колір">
+        <button data-side="w" aria-pressed="true">Граю білими</button>
+        <button data-side="b">Граю чорними</button>
+      </div>
+      <button class="btn ghost" id="eflip">Розвернути</button>
+    </div>
+    <div>
+      <div class="small mute" style="margin-bottom:6px">Ходи (роби їх на дошці за обидві сторони)</div>
+      <div class="moves" id="emoves"></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="eundo">Назад</button>
+      <button class="btn ghost" id="eclear">Очистити</button>
+    </div>
+    <label class="f">Назва лінії
+      <input type="text" id="ename" list="egroups" placeholder="Англійська 1…e5: моя лінія">
+      <datalist id="egroups"></datalist>
+    </label>
+    <div class="small mute" style="margin-top:-8px">Частина до двокрапки — група, наприклад «Каро-Канн».</div>
+    <label class="f">Нотатка до лінії <span class="mute" style="font-weight:400">(необов'язково: план, ідеї, типові пастки)</span>
+      <textarea id="enote" placeholder="Напр.: після 9.Nc2 план — b5, Bb7, тиск на е4"></textarea>
+    </label>
+    <div id="ewarn"></div>
+    <div class="row">
+      <button class="btn pri" id="esave">Зберегти лінію</button>
+      <button class="btn ghost" id="ecancel" hidden>Скасувати</button>
+    </div>
+    <details>
+      <summary style="cursor:pointer;font-weight:500;min-height:32px">Вставити ходи текстом (PGN)</summary>
+      <div style="display:grid;gap:8px;margin-top:10px">
+        <textarea id="epgn" placeholder="1.c4 e5 2.Nc3 Nf6 3.Nf3 Nc6"></textarea>
+        <button class="btn" id="eload" style="justify-self:start">Завантажити на дошку</button>
+      </div>
+    </details>
+    <div class="msg" id="emsg" hidden></div>
+  </div>
+</section>
+
+<style>
+.anwrap{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px}
+.evbar{position:relative;border-radius:4px;overflow:hidden;background:#3a3733}
+.evbar i{position:absolute;left:0;right:0;bottom:0;background:#f3f1ec;transition:height .35s}
+.evbar.fl i{top:0;bottom:auto}
+.evbar.off{opacity:.35}
+.navrow{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.navrow .btn{min-width:52px;padding:0 12px;display:inline-grid;place-items:center}
+.navrow .btn svg{width:20px;height:20px}
+select{width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font:inherit;font-size:16px;color:var(--ink)}
+#amoves .m{cursor:pointer}
+#amoves .m:hover{background:var(--panel2)}
+#amoves .m.dev{font-style:italic;color:var(--warn)}
+.nexts{display:flex;flex-wrap:wrap;gap:6px}
+.nexts button{min-height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-weight:500}
+.nexts button small{color:var(--mute);font-weight:400;margin-left:4px}
+.eng{display:grid;gap:10px;padding:14px;border-radius:12px;background:var(--panel2)}
+.eng .etop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.eng .ev{font-size:28px;font-weight:700;min-width:3.6em;font-variant-numeric:tabular-nums}
+.pv{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:8px;font-size:14px;align-items:baseline}
+.pv b{font-variant-numeric:tabular-nums;text-align:right}
+.pv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.pv span em{font-style:normal;color:var(--ink);font-weight:500}
+.sub{font-size:14px;font-weight:500;margin-bottom:6px}
+</style>
+<section id="v-an" class="split" hidden>
+  <div>
+    <div class="anwrap bwrap"><div class="evbar off" id="evbar"><i id="evfill" style="height:50%"></i></div><div class="board" id="aboard"></div></div>
+    <div class="navrow">
+      <button class="btn" id="afirst" aria-label="На початок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 6l-7 6 7 6"/></svg></button>
+      <button class="btn" id="aprev" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="btn" id="anext" aria-label="Вперед"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="btn" id="alast" aria-label="В кінець"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M6 6l7 6-7 6"/></svg></button>
+      <button class="btn ghost" id="aflip">Розвернути</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div id="agame" hidden></div>
+    <div class="note" id="anote" hidden></div>
+    <label class="f" id="alinewrap">Лінія
+      <select id="aline"></select>
+    </label>
+    <div>
+      <div class="moves" id="amoves"></div>
+      <div class="row" id="adev" hidden style="margin-top:10px"><span class="small" style="color:var(--warn)">Ти вийшов з лінії: курсивом — твій варіант.</span><button class="btn ghost" id="aback" style="min-height:36px">Назад до лінії</button></div>
+    </div>
+    <div id="anexts"></div>
+    <div class="eng">
+      <div class="etop">
+        <button class="btn pri" id="aeng">Увімкнути рушій</button>
+        <span class="ev" id="aev" hidden></span>
+        <span class="small mute" id="adepth"></span>
+      </div>
+      <div id="apv"></div>
+    </div>
+    <div class="kbd">Стрілки ← → на клавіатурі гортають ходи. Можна робити свої ходи на дошці, щоб подивитися відгалуження.</div>
+  </div>
+</section>
+
+<style>
+.gtabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.gtabs::-webkit-scrollbar{display:none}
+.gtabs button{flex:none;white-space:nowrap;min-height:44px;padding:0 14px;border:0;background:none;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.gtabs button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ok)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:clamp(24px,5vw,48px);display:grid;gap:14px;justify-items:start;max-width:720px}
+.drop.over{border-color:var(--ok);background:var(--okbg)}
+.drop h2{font-size:clamp(22px,3vw,30px)}
+.ghead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.wdl{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--panel2);min-width:80px}
+.wdl i{display:block;height:100%}
+.wdl .w{background:var(--ok)}.wdl .d{background:#9a958c}.wdl .l{background:var(--bad)}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.t td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t tr.click{cursor:pointer}
+table.t tr.click:hover td{background:var(--panel2)}
+.mvb{font-weight:700;white-space:nowrap}
+.m.q3{color:var(--bad);font-weight:700}.m.q2{color:#e0883a;font-weight:700}.m.q1{color:var(--warn)}
+.evg{width:100%;height:70px;display:block;margin-top:10px;border-radius:8px;cursor:pointer}
+.ph{display:grid;gap:10px}
+.phr .h{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.phr .h span:last-child{color:var(--mute);font-size:14px;white-space:nowrap}
+.phr .t{height:12px;border-radius:6px;background:var(--panel2);overflow:hidden;margin-top:4px}
+.phr .t i{display:block;height:100%;background:var(--bad)}
+.rp{font-size:12px;padding:1px 7px;border-radius:999px;background:var(--okbg);color:var(--ok);margin-left:6px;white-space:nowrap;font-weight:500}
+.path{display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;font-size:15px;min-height:30px}
+.path button{border:0;background:none;padding:2px 5px;border-radius:5px}
+.path button:hover{background:var(--panel2)}
+.path .cur{font-weight:700;background:var(--panel2)}
+.weak{display:grid;gap:10px}
+.wk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.wk .mv{font-size:15px}
+.wk .meta{font-size:14px;color:var(--mute)}
+.wk .act{grid-row:1/3;grid-column:2;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.wk .act .btn{min-height:40px;font-size:14px;padding:0 12px}
+.score{font-weight:700;font-variant-numeric:tabular-nums}
+.res1{color:var(--ok);font-weight:700}.res0{color:var(--bad);font-weight:700}.resh{color:var(--mute);font-weight:700}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid #555;vertical-align:-1px}
+.dot.w{background:#fbfaf7}.dot.b{background:#2c2925}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters input{flex:1 1 220px;width:auto}
+.filters select{width:auto;min-width:130px}
+@media(max-width:600px){.wk{grid-template-columns:minmax(0,1fr)}.wk .act{grid-row:auto;grid-column:1;justify-content:flex-start}.hide-s{display:none}}
+</style>
+<style>
+.dhead{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+.dhead h2{font-size:clamp(22px,3vw,30px)}
+.dstats{display:flex;flex-wrap:wrap;gap:10px 22px}
+.dstats div{display:grid}
+.dstats b{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.dstats span{font-size:13px;color:var(--mute)}
+.lnk{border:0;background:none;padding:0;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;font:inherit;cursor:pointer}
+.lnk:hover{text-decoration-color:currentColor}
+</style>
+<section id="v-games" hidden>
+  <div id="gempty" class="drop" hidden>
+    <h2>Твої партії</h2>
+    <p class="mute" style="margin:0">Завантаж PGN-файл з ChessBase або іншої програми. Партії зберігаються лише в цьому браузері на цьому пристрої й нікуди не відправляються.</p>
+    <button class="btn pri" id="gpick">Вибрати PGN-файл</button>
+    <span class="small mute">або перетягни файл сюди</span>
+  </div>
+  <div id="gmain" hidden>
+    <div class="ghead">
+      <div class="small mute" id="gme"></div>
+      <div class="row">
+        <button class="btn" id="gadd">Додати PGN</button>
+        <button class="btn ghost danger" id="gclear">Видалити всі партії</button>
+      </div>
+    </div>
+    <div class="msg" id="gmsg" hidden style="margin-bottom:16px"></div>
+    <div class="gtabs" role="group" aria-label="Розділ">
+      <button data-gt="over" aria-pressed="true">Огляд</button>
+      <button data-gt="tour">Турніри</button>
+      <button data-gt="opp">Суперники</button>
+      <button data-gt="tree">Дебютне дерево</button>
+      <button data-gt="weak">Слабкі місця</button>
+      <button data-gt="eng">Аналіз рушієм</button>
+      <button data-gt="puz">Задачі з помилок</button>
+      <button data-gt="list">Усі партії</button>
+    </div>
+    <div id="gt-over"></div>
+    <div id="gt-tour" hidden></div>
+    <div id="gt-opp" hidden></div>
+    <div id="gt-tree" class="split" hidden>
+      <div class="bwrap"><div class="board" id="gboard"></div></div>
+      <div class="panel">
+        <div class="row" style="justify-content:space-between">
+          <div class="seg" role="group" aria-label="Колір" id="gcolor">
+            <button data-c="w" aria-pressed="true">Я білими</button>
+            <button data-c="b">Я чорними</button>
+          </div>
+          <div class="row"><button class="btn ghost" id="gback">Назад</button><button class="btn ghost" id="gan">Аналіз</button></div>
+        </div>
+        <div class="path" id="gpath"></div>
+        <div id="gnext"></div>
+        <div id="ggames"></div>
+      </div>
+    </div>
+    <div id="gt-weak" hidden></div>
+    <div id="gt-eng" hidden>
+      <div class="panel" style="margin-bottom:24px">
+        <div class="row" style="justify-content:space-between">
+          <div><div style="font-weight:700;font-size:18px" id="bstat">Аналіз ще не запускався</div><div class="small mute" id="bsub"></div></div>
+          <button class="btn pri" id="brun">Почати аналіз</button>
+        </div>
+        <div class="prog"><i id="bprog" style="width:0"></i></div>
+        <div class="small mute">Рушій перевіряє кожен хід твоїх партій (глибина 10), спочатку найновіші. Аналіз іде, поки сторінка відкрита; результати зберігаються, тож його можна зупиняти й продовжувати.</div>
+      </div>
+      <div id="bres"></div>
+    </div>
+    <div id="gt-puz" hidden>
+      <div class="split">
+        <div class="bwrap"><div class="board" id="pboard"></div></div>
+        <div class="panel">
+          <div class="row" style="justify-content:space-between"><span class="small mute" id="pcount"></span><span class="small mute" id="pside"></span></div>
+          <div><div class="lgroup" id="pgroup"></div><div class="lname" id="ptitle">Задачі з твоїх помилок</div></div>
+          <div class="msg" id="pmsg" aria-live="polite"></div>
+          <div id="pres"></div>
+          <div class="row" id="pbtns">
+            <button class="btn" id="phint">Підказка</button>
+            <button class="btn ghost" id="pshow">Показати розв'язок</button>
+            <button class="btn ghost" id="pnext">Наступна</button>
+          </div>
+          <div class="kbd">Позиції з твоїх партій, де ти зіграв помітно слабше за найкращий хід. Інший сильний хід (майже як у рушія) теж зараховується.</div>
+        </div>
+      </div>
+    </div>
+    <div id="gt-list" hidden>
+      <div class="filters">
+        <input type="search" id="lq" placeholder="Суперник або турнір">
+        <select id="lc"><option value="">Обидва кольори</option><option value="w">Я білими</option><option value="b">Я чорними</option></select>
+        <select id="lr"><option value="">Усі результати</option><option value="1">Перемоги</option><option value="0.5">Нічиї</option><option value="0">Поразки</option></select>
+      </div>
+      <div class="small mute" id="lcount" style="margin-bottom:8px"></div>
+      <div class="scroll"><table class="t" id="ltable"></table></div>
+      <button class="btn" id="lmore" style="margin-top:12px" hidden>Показати ще</button>
+    </div>
+  </div>
+  <input type="file" id="gfile" accept=".pgn,.txt,application/x-chess-pgn" multiple hidden>
+</section>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:26px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi b{display:block;font-size:clamp(28px,4vw,40px);line-height:1.05}
+.kpi span{font-size:14px;color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.5vw,32px)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.bars{display:grid;gap:12px}
+.bar .h{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.bar .h span:last-child{color:var(--mute);white-space:nowrap}
+.bar .t{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin-top:4px}
+.bar .t i{display:block;height:100%;background:var(--ok)}
+.errs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.errs li{display:flex;gap:12px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.errs .c{font-weight:700;color:var(--bad);min-width:2.5em;text-align:right}
+.errs .d{flex:1}
+.errs .d small{display:block;color:var(--mute)}
+h2.s{font-size:20px;margin-bottom:12px}
+</style>
+<section id="v-stats" hidden>
+  <div class="kpis" id="skpis"></div>
+  <div class="cols">
+    <div><h2 class="s">Засвоєння за групами</h2><div class="bars" id="sbars"></div></div>
+    <div><h2 class="s">Найчастіші помилки</h2><ul class="errs" id="serrs"></ul></div>
+  </div>
+  <div class="panel" style="margin-top:30px" id="syncp">
+    <h2 style="font-size:20px">Синхронізація між пристроями</h2>
+    <p class="small mute" style="margin:0" id="snote"></p>
+    <div id="sout" style="display:grid;gap:10px">
+      <label class="f">Адреса сервера <input type="text" id="surl" inputmode="url" placeholder="https://chess-trainer-api.onrender.com" autocomplete="off"></label>
+      <div class="row"><input type="text" id="suser" placeholder="Ім'я (латиницею)" autocomplete="username" style="flex:1 1 200px;width:auto"><input type="password" id="spass" placeholder="Пароль (від 8 символів)" autocomplete="current-password" style="flex:1 1 200px;width:auto"></div>
+      <div class="row"><button class="btn pri" id="slogin">Увійти</button><button class="btn" id="sreg">Створити акаунт</button></div>
+    </div>
+    <div id="sin" hidden>
+      <div style="margin-bottom:10px">Акаунт: <b id="sname"></b><span id="sstat" class="small mute"></span></div>
+      <div class="row"><button class="btn" id="snow">Синхронізувати зараз</button><button class="btn ghost" id="slogoutb">Вийти</button></div>
+    </div>
+    <div id="schoice" hidden>
+      <p style="margin:0 0 10px">На сервері вже є дані з іншого пристрою, і на цьому теж є свої. Що зробити?</p>
+      <div class="row"><button class="btn pri" id="smerge">Об'єднати (рекомендовано)</button><button class="btn" id="stake">Взяти дані з сервера</button></div>
+    </div>
+    <div class="msg" id="smsg" hidden></div>
+  </div>
+
+  <div class="panel" style="margin-top:20px">
+    <h2 style="font-size:20px">Дані</h2>
+    <p class="small mute" style="margin:0">Репертуар і прогрес зберігаються в цьому браузері на цьому пристрої. Щоб перенести їх на інший пристрій, скопіюй резервну копію та встав її там.</p>
+    <div class="row">
+      <button class="btn" id="dcopy">Скопіювати резервну копію</button>
+      <button class="btn ghost danger" id="dreset">Скинути прогрес</button>
+      <button class="btn ghost danger" id="dstarter">Повернути стартовий репертуар</button>
+    </div>
+    <textarea id="dimport" placeholder="Встав сюди резервну копію (JSON)…"></textarea>
+    <button class="btn" id="dload" style="justify-self:start">Відновити з копії</button>
+    <div class="msg" id="dmsg" hidden></div>
+  </div>
+</section>
+
+</main>
+<script src="engine.js"></script>
+<script src="pieces.js"></script>
+<script src="repertoire.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
