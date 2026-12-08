@@ -1571,6 +1571,12 @@ window.addEventListener('hashchange', route);
 route();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) {
-  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* ignore */ }
+  try {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    // нова версія застосунку взяла керування — перезавантажуємо один раз, щоб показати свіжий код
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  } catch (e) { /* ignore */ }
 }
 }

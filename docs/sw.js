@@ -1,9 +1,11 @@
-/* Офлайн-кеш: спершу віддаємо з кешу, паралельно оновлюємо. Змінюй VERSION після оновлення файлів. */
-const VERSION = 'ct-v8';
+/* Офлайн-режим. Код застосунку: спершу мережа (щоб оновлення з'являлися одразу), без мережі — кеш.
+   Рушій і шрифти: спершу кеш (вони великі й не змінюються). */
+const VERSION = 'ct-v9';
 const FILES = ['./', './index.html', './app.js', './engine.js', './pieces.js', './repertoire.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './engine/stockfish-19-lite-single.js', './engine/stockfish-19-lite-single.wasm'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' — беремо свіжі файли з сервера, а не з HTTP-кешу браузера
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -11,13 +13,32 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;
-  const cacheable = url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$|cdnjs\.cloudflare\.com$/.test(url.hostname);
-  if (!cacheable) return;
-  e.respondWith(caches.open(VERSION).then(async cache => {
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(res => { if (res && (res.ok || res.type === 'opaque')) cache.put(e.request, res.clone()); return res; }).catch(() => hit);
-    return hit || net;
-  }));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const sameOrigin = url.origin === location.origin;
+  const staticAsset = (sameOrigin && url.pathname.includes('/engine/')) || /fonts\.(googleapis|gstatic)\.com$|cdnjs\.cloudflare\.com$/.test(url.hostname);
+  if (!sameOrigin && !staticAsset) return; // запити до сервера синхронізації не чіпаємо
+
+  if (staticAsset) {
+    e.respondWith(caches.open(VERSION).then(async cache => {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
+
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    try {
+      const res = await fetch(req, { cache: 'no-cache' });
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (err) {
+      return (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+    }
+  })());
 });
